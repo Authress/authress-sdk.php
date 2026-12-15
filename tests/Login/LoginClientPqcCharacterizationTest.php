@@ -129,5 +129,16 @@ class LoginClientPqcCharacterizationTest extends TestCase
         yield 'validES256' => ['validES256', self::UNAUTHORIZED];
         yield 'validEdDSAWhenJwkHasNoAlg' => ['validEdDSAWhenJwkHasNoAlg', self::ACCEPTED];
         yield 'headerAlgDiffersFromJwkAlg' => ['headerAlgDiffersFromJwkAlg', self::UNAUTHORIZED];
+        yield 'validES384' => ['validES384', self::UNAUTHORIZED];
+        yield 'validES512' => ['validES512', self::UNAUTHORIZED];
+        yield 'validES384WhenJwkHasNoAlg' => ['validES384WhenJwkHasNoAlg', self::UNAUTHORIZED];
+        yield 'validES512WhenJwkHasNoAlg' => ['validES512WhenJwkHasNoAlg', self::UNAUTHORIZED];
+        yield 'validMlDsa65' => ['validMlDsa65', self::CRASH_ON_KEY_WITHOUT_X];
+        yield 'validMlDsa87' => ['validMlDsa87', self::CRASH_ON_KEY_WITHOUT_X];
+        yield 'validRS512With1024BitKey' => ['validRS512With1024BitKey', self::CRASH_ON_KEY_WITHOUT_X];
+        yield 'validRS512With3072BitKey' => ['validRS512With3072BitKey', self::CRASH_ON_KEY_WITHOUT_X];
+        yield 'validRS512With8192BitKey' => ['validRS512With8192BitKey', self::CRASH_ON_KEY_WITHOUT_X];
+        yield 'validRS512With8200BitKey' => ['validRS512With8200BitKey', self::CRASH_ON_KEY_WITHOUT_X];
+        yield 'validRS256With3072BitKey' => ['validRS256With3072BitKey', self::CRASH_ON_KEY_WITHOUT_X];
     }
 }
