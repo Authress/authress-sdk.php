@@ -467,12 +467,12 @@ class LoginClient
             throw new Exception("Unauthorized");
         }
 
-        $jwk = $this->getJwk($keyId);
+        [$algorithm, $jwk] = $this->getJwk($keyId);
 
         $config->setValidationConstraints(
             new Constraint\LooseValidAt(SystemClock::fromUTC()),
             new Constraint\IssuedBy($expectedIss),
-            new Constraint\SignedWith(new Signer\Eddsa(), $jwk)
+            new Constraint\SignedWith(self::signerFor($algorithm), $jwk)
         );
         $constraints = $config->validationConstraints();
 
@@ -510,9 +510,47 @@ class LoginClient
         if ($keyType === 'RSA') {
             return 'RS512';
         }
+        // P-256 has no default, ES256 is not verified.
+        if ($keyType === 'EC' && ($element->crv ?? null) === 'P-384') {
+            return 'ES384';
+        }
+        if ($keyType === 'EC' && ($element->crv ?? null) === 'P-521') {
+            return 'ES512';
+        }
         return null;
     }
 
+    /**
+     * JWS ECDSA keys are an uncompressed point, so the PEM is the fixed SubjectPublicKeyInfo prefix for the curve followed by 0x04 || x || y.
+     */
+    private static function ecJwkToPem(string $curve, string $x, string $y): string
+    {
+        $prefixes = [
+            'P-384' => ['3076301006072a8648ce3d020106052b81040022036200', 48],
+            'P-521' => ['30819b301006072a8648ce3d020106052b8104002303818600', 66],
+        ];
+        [$prefix, $coordinateLength] = $prefixes[$curve];
+        $xBytes = base64_decode(strtr($x, '-_', '+/'), true);
+        $yBytes = base64_decode(strtr($y, '-_', '+/'), true);
+        if ($xBytes === false || $yBytes === false || strlen($xBytes) !== $coordinateLength || strlen($yBytes) !== $coordinateLength) {
+            throw new Exception("Unauthorized");
+        }
+        $der = hex2bin($prefix) . "\x04" . $xBytes . $yBytes;
+        return "-----BEGIN PUBLIC KEY-----\n" . chunk_split(base64_encode($der), 64, "\n") . "-----END PUBLIC KEY-----\n";
+    }
+
+    private static function signerFor(string $algorithm): Signer
+    {
+        return match ($algorithm) {
+            'ES384' => Signer\Ecdsa\Sha384::create(),
+            'ES512' => Signer\Ecdsa\Sha512::create(),
+            default => new Signer\Eddsa(),
+        };
+    }
+
+    /**
+     * @return array{0: string, 1: InMemory} The resolved algorithm and the key to verify with.
+     */
     private function getJwk($kid)
     {
         if (isset(self::$jwkCache[$kid])) {
@@ -520,7 +558,9 @@ class LoginClient
         }
 
         if (isset($_SESSION['authress_jwk'][$kid])) {
-            return $_SESSION['authress_jwk'][$kid];
+            $cached = $_SESSION['authress_jwk'][$kid];
+            // Sessions written by older SDK versions hold only the EdDSA key.
+            return $cached instanceof InMemory ? ['EdDSA', $cached] : $cached;
         }
 
         $keys = $this->fetchJwks();
@@ -539,16 +579,25 @@ class LoginClient
         }
 
         $keyType = isset($element->kty) && is_string($element->kty) ? $element->kty : null;
+        $curve = isset($element->crv) && is_string($element->crv) ? $element->crv : null;
         $algorithm = self::resolveAlgorithm($element);
+        $hasX = isset($element->x) && is_string($element->x) && $element->x !== '';
+
         // Older SDK versions only read alg and x, so an EdDSA key without kty must keep verifying.
-        if ($algorithm !== 'EdDSA' || ($keyType !== null && $keyType !== 'OKP')) {
+        if ($algorithm === 'EdDSA' && ($keyType === null || $keyType === 'OKP') && ($curve === null || $curve === 'Ed25519')) {
+            if (!$hasX) {
+                throw new Exception("Unauthorized");
+            }
+            $jwk = ['EdDSA', InMemory::plainText(base64_decode(strtr($element->x, '-_', '+/')), true)];
+        } elseif (($algorithm === 'ES384' && $keyType === 'EC' && $curve === 'P-384') || ($algorithm === 'ES512' && $keyType === 'EC' && $curve === 'P-521')) {
+            if (!$hasX || !isset($element->y) || !is_string($element->y)) {
+                throw new Exception("Unauthorized");
+            }
+            $jwk = [$algorithm, InMemory::plainText(self::ecJwkToPem($curve, $element->x, $element->y))];
+        } else {
             throw new UnsupportedAlgorithmException($algorithm, $keyType);
         }
 
-        if (!isset($element->x) || !is_string($element->x) || $element->x === '') {
-            throw new Exception("Unauthorized");
-        }
-        $jwk = InMemory::plainText(base64_decode(strtr($element->x, '-_', '+/')), true);
         self::$jwkCache[$kid] = $jwk;
         $_SESSION['authress_jwk'][$kid] = $jwk;
         return $jwk;

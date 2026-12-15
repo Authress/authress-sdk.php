@@ -115,6 +115,44 @@ class LoginClientPqcCharacterizationTest extends TestCase
         $this->assertSame(self::unsupported(null, 'XYZ'), $this->outcomeOfVerifyingWithKeys(self::fixtures()->tokens->validEdDSA->token, $keys));
     }
 
+    private static function jwkOf(string $variant, string $kid): object
+    {
+        foreach (self::fixtures()->jwks->$variant->keys as $key) {
+            if ($key->kid === $kid) {
+                return clone $key;
+            }
+        }
+        throw new \LogicException("$kid missing from $variant");
+    }
+
+    public function testEcKeyWhoseDeclaredAlgDoesNotMatchItsCurveIsUnsupported(): void
+    {
+        $key = self::jwkOf('jwksEcWithAlg', 'es384-1');
+        $key->alg = 'ES512';
+        $this->assertSame(self::unsupported('ES512', 'EC'), $this->outcomeOfVerifyingWithKeys(self::fixtures()->tokens->validES384->token, [$key]));
+    }
+
+    public function testP256KeyWithoutAnAlgIsUnsupportedBecauseP256HasNoDefault(): void
+    {
+        $key = self::jwkOf('jwksAllWithAlg', 'es256-1');
+        unset($key->alg);
+        $this->assertSame(self::unsupported(null, 'EC'), $this->outcomeOfVerifyingWithKeys(self::fixtures()->tokens->validES256->token, [$key]));
+    }
+
+    public function testEs384TokenWithATamperedSignatureIsUnauthorized(): void
+    {
+        [$header, $body, $signature] = explode('.', self::fixtures()->tokens->validES384->token);
+        $tampered = "$header.$body." . ($signature[0] === 'A' ? 'B' : 'A') . substr($signature, 1);
+        $this->assertSame(self::UNAUTHORIZED, $this->outcomeOfVerifyingWithKeys($tampered, [self::jwkOf('jwksEcWithAlg', 'es384-1')]));
+    }
+
+    public function testEdDsaKeyCachedInTheSessionByAnOlderSdkVersionStillVerifies(): void
+    {
+        $key = self::eddsaJwk();
+        $_SESSION['authress_jwk']['ed-1'] = \Lcobucci\JWT\Signer\Key\InMemory::plainText(base64_decode(strtr($key->x, '-_', '+/')), true);
+        $this->assertSame(self::ACCEPTED, $this->outcomeOfVerifyingWithKeys(self::fixtures()->tokens->validEdDSA->token, []));
+    }
+
     public function testMatchingEdDsaKeyWithoutXIsUnauthorized(): void
     {
         $key = self::eddsaJwk();
@@ -179,6 +217,10 @@ class LoginClientPqcCharacterizationTest extends TestCase
         yield 'validES256' => ['validES256', self::unsupported('ES256', 'EC')];
         yield 'validRS512With1024BitKey' => ['validRS512With1024BitKey', self::unsupported('RS512', 'RSA')];
         yield 'validRS512With8200BitKey' => ['validRS512With8200BitKey', self::unsupported('RS512', 'RSA')];
+        yield 'validES384' => ['validES384', self::ACCEPTED];
+        yield 'validES512' => ['validES512', self::ACCEPTED];
+        yield 'validES384WhenJwkHasNoAlg' => ['validES384WhenJwkHasNoAlg', self::ACCEPTED];
+        yield 'validES512WhenJwkHasNoAlg' => ['validES512WhenJwkHasNoAlg', self::ACCEPTED];
     }
 
     private static function unsupported(?string $algorithm, string $keyType): string
@@ -194,10 +236,6 @@ class LoginClientPqcCharacterizationTest extends TestCase
         yield 'validRS512WhenJwkHasNoAlg [will change in phase 2]' => ['validRS512WhenJwkHasNoAlg', self::unsupported('RS512', 'RSA')];
         yield 'validMlDsa44 [will change in phase 4]' => ['validMlDsa44', self::unsupported('ML-DSA-44', 'AKP')];
         yield 'headerAlgRS256ForRS512Key [will change in phase 2]' => ['headerAlgRS256ForRS512Key', self::unsupported('RS512', 'RSA')];
-        yield 'validES384 [will change in phase 1]' => ['validES384', self::unsupported('ES384', 'EC')];
-        yield 'validES512 [will change in phase 1]' => ['validES512', self::unsupported('ES512', 'EC')];
-        yield 'validES384WhenJwkHasNoAlg [will change in phase 1]' => ['validES384WhenJwkHasNoAlg', self::unsupported(null, 'EC')];
-        yield 'validES512WhenJwkHasNoAlg [will change in phase 1]' => ['validES512WhenJwkHasNoAlg', self::unsupported(null, 'EC')];
         yield 'validMlDsa65 [will change in phase 4]' => ['validMlDsa65', self::unsupported('ML-DSA-65', 'AKP')];
         yield 'validMlDsa87 [will change in phase 4]' => ['validMlDsa87', self::unsupported('ML-DSA-87', 'AKP')];
         yield 'validRS512With3072BitKey [will change in phase 2]' => ['validRS512With3072BitKey', self::unsupported('RS512', 'RSA')];
