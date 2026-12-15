@@ -452,9 +452,20 @@ class LoginClient
         $token = $overrideToken ?? $this->getToken();
         $expectedIss = $this->authressLoginHostUrl;
 
+        if (!is_string($token) || $token === '') {
+            throw new Exception("Unauthorized");
+        }
+
         $config = Configuration::forUnsecuredSigner();
-        $token = $config->parser()->parse($token);
+        try {
+            $token = $config->parser()->parse($token);
+        } catch (\InvalidArgumentException $e) {
+            throw new Exception("Unauthorized");
+        }
         $keyId = $token->headers()->get('kid');
+        if (!is_string($keyId)) {
+            throw new Exception("Unauthorized");
+        }
 
         $jwk = $this->getJwk($keyId);
 
@@ -480,7 +491,26 @@ class LoginClient
         $client = new Client(['base_uri' => $this->authressLoginHostUrl, 'decode_content' => false]);
 
         $response = $client->request('GET', '/.well-known/openid-configuration/jwks');
-        return json_decode($response->getBody()->getContents())->keys;
+        $jwks = json_decode($response->getBody()->getContents());
+        return is_object($jwks) && isset($jwks->keys) && is_array($jwks->keys) ? $jwks->keys : [];
+    }
+
+    /**
+     * The algorithm always comes from the JWK, the token header never selects it. A JWK without an alg uses the Authress default for its key type.
+     */
+    private static function resolveAlgorithm(object $element): ?string
+    {
+        if (isset($element->alg) && is_string($element->alg) && $element->alg !== '') {
+            return $element->alg;
+        }
+        $keyType = $element->kty ?? null;
+        if ($keyType === 'OKP' && ($element->crv ?? null) === 'Ed25519') {
+            return 'EdDSA';
+        }
+        if ($keyType === 'RSA') {
+            return 'RS512';
+        }
+        return null;
     }
 
     private function getJwk($kid)
@@ -495,18 +525,30 @@ class LoginClient
 
         $keys = $this->fetchJwks();
 
-        $jwk = null;
-        foreach ($keys as $element) {
-            if ($kid !== $element->kid) {
-                continue;
+        // Authress adds new key types to the JWKS over time, so only the entry matching the kid is ever interpreted.
+        $element = null;
+        foreach ($keys as $candidate) {
+            if (is_object($candidate) && isset($candidate->kid) && is_string($candidate->kid) && $candidate->kid === $kid) {
+                $element = $candidate;
+                break;
             }
-
-            $jwk = InMemory::plainText(base64_decode(strtr($element->x, '-_', '+/')), true);
         }
 
-        if (empty($jwk) || $jwk === null) {
+        if ($element === null) {
             throw new Exception("Unauthorized");
         }
+
+        $keyType = isset($element->kty) && is_string($element->kty) ? $element->kty : null;
+        $algorithm = self::resolveAlgorithm($element);
+        // Older SDK versions only read alg and x, so an EdDSA key without kty must keep verifying.
+        if ($algorithm !== 'EdDSA' || ($keyType !== null && $keyType !== 'OKP')) {
+            throw new UnsupportedAlgorithmException($algorithm, $keyType);
+        }
+
+        if (!isset($element->x) || !is_string($element->x) || $element->x === '') {
+            throw new Exception("Unauthorized");
+        }
+        $jwk = InMemory::plainText(base64_decode(strtr($element->x, '-_', '+/')), true);
         self::$jwkCache[$kid] = $jwk;
         $_SESSION['authress_jwk'][$kid] = $jwk;
         return $jwk;

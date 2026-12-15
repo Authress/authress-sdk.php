@@ -65,10 +65,71 @@ class LoginClientPqcCharacterizationTest extends TestCase
         try {
             $claims = $client->verifyToken($fixtureToken->token);
             $outcome = 'accepted sub=' . $claims->sub;
+        } catch (UnsupportedAlgorithmException $e) {
+            $outcome = get_class($e) . ': ' . $e->getMessage() . ' alg=' . ($e->getAlgorithm() ?? '(none)') . ' kty=' . $e->getKeyType();
         } catch (Throwable $e) {
             $outcome = get_class($e) . ': ' . $e->getMessage();
         }
         return $outcome . ($this->raisedPhpErrors ? ' | php errors: ' . implode(' / ', $this->raisedPhpErrors) : '');
+    }
+
+    private function outcomeOfVerifyingWithKeys(string $token, array $keys): string
+    {
+        try {
+            $claims = (new FixtureJwksLoginClient(self::fixtures()->issuer, $keys))->verifyToken($token);
+            $outcome = 'accepted sub=' . $claims->sub;
+        } catch (UnsupportedAlgorithmException $e) {
+            $outcome = get_class($e) . ': ' . $e->getMessage() . ' alg=' . ($e->getAlgorithm() ?? '(none)') . ' kty=' . $e->getKeyType();
+        } catch (Throwable $e) {
+            $outcome = get_class($e) . ': ' . $e->getMessage();
+        }
+        return $outcome . ($this->raisedPhpErrors ? ' | php errors: ' . implode(' / ', $this->raisedPhpErrors) : '');
+    }
+
+    private static function eddsaJwk(): object
+    {
+        foreach (self::fixtures()->jwks->jwksAllWithAlg->keys as $key) {
+            if ($key->kid === 'ed-1') {
+                return clone $key;
+            }
+        }
+        throw new \LogicException('ed-1 missing from the fixtures');
+    }
+
+    public function testJwksEntriesThatAreNullNotObjectsOrHaveANonStringKidAreIgnored(): void
+    {
+        $keys = [null, 'not-a-key', (object) ['kid' => ['ed-1'], 'kty' => 'OKP'], self::eddsaJwk()];
+        $this->assertSame(self::ACCEPTED, $this->outcomeOfVerifyingWithKeys(self::fixtures()->tokens->validEdDSA->token, $keys));
+    }
+
+    public function testMatchingKeyWhoseDeclaredAlgDoesNotFitItsKeyTypeIsUnsupported(): void
+    {
+        $key = self::eddsaJwk();
+        $key->alg = 'RS512';
+        $this->assertSame(self::unsupported('RS512', 'OKP'), $this->outcomeOfVerifyingWithKeys(self::fixtures()->tokens->validEdDSA->token, [$key]));
+    }
+
+    public function testMatchingKeyWithAnUnknownKeyTypeAndNoAlgIsUnsupported(): void
+    {
+        $keys = [(object) ['kid' => 'ed-1', 'kty' => 'XYZ']];
+        $this->assertSame(self::unsupported(null, 'XYZ'), $this->outcomeOfVerifyingWithKeys(self::fixtures()->tokens->validEdDSA->token, $keys));
+    }
+
+    public function testMatchingEdDsaKeyWithoutXIsUnauthorized(): void
+    {
+        $key = self::eddsaJwk();
+        unset($key->x);
+        $this->assertSame(self::UNAUTHORIZED, $this->outcomeOfVerifyingWithKeys(self::fixtures()->tokens->validEdDSA->token, [$key]));
+    }
+
+    /**
+     * @testWith ["not-a-jwt"]
+     *           ["a.b"]
+     *           [""]
+     */
+    public function testMalformedTokenIsUnauthorized(string $token): void
+    {
+        $this->assertSame(self::UNAUTHORIZED, $this->outcomeOfVerifyingWithKeys($token, [self::eddsaJwk()]));
     }
 
     public function testFixtureTokensAreAllCovered(): void
@@ -100,9 +161,6 @@ class LoginClientPqcCharacterizationTest extends TestCase
 
     private const ACCEPTED = 'accepted sub=user_fixture';
     private const UNAUTHORIZED = 'Exception: Unauthorized';
-    private const CRASH_ON_KEY_WITHOUT_X = 'Lcobucci\JWT\Signer\InvalidKeyProvided: Key cannot be empty'
-        . ' | php errors: Undefined property: stdClass::$x'
-        . ' / strtr(): Passing null to parameter #1 ($string) of type string is deprecated';
 
     public static function expectedOutcomesMatchingSpec(): iterable
     {
@@ -116,29 +174,34 @@ class LoginClientPqcCharacterizationTest extends TestCase
         yield 'expired' => ['expired', self::UNAUTHORIZED];
         yield 'wrongIssuer' => ['wrongIssuer', self::UNAUTHORIZED];
         yield 'algNoneUnsigned' => ['algNoneUnsigned', self::UNAUTHORIZED];
+        yield 'validEdDSAWhenJwkHasNoAlg' => ['validEdDSAWhenJwkHasNoAlg', self::ACCEPTED];
+        yield 'headerAlgDiffersFromJwkAlg' => ['headerAlgDiffersFromJwkAlg', self::UNAUTHORIZED];
+        yield 'validES256' => ['validES256', self::unsupported('ES256', 'EC')];
+        yield 'validRS512With1024BitKey' => ['validRS512With1024BitKey', self::unsupported('RS512', 'RSA')];
+        yield 'validRS512With8200BitKey' => ['validRS512With8200BitKey', self::unsupported('RS512', 'RSA')];
+    }
+
+    private static function unsupported(?string $algorithm, string $keyType): string
+    {
+        return 'AuthressSdk\Login\UnsupportedAlgorithmException: Unauthorized alg=' . ($algorithm ?? '(none)') . ' kty=' . $keyType;
     }
 
     public static function expectedOutcomesDifferingFromSpec(): iterable
     {
-        yield 'validRS512With2048BitKey' => ['validRS512With2048BitKey', self::CRASH_ON_KEY_WITHOUT_X];
-        yield 'validRS512With4096BitKey' => ['validRS512With4096BitKey', self::CRASH_ON_KEY_WITHOUT_X];
-        yield 'validRS256With2048BitKey' => ['validRS256With2048BitKey', self::CRASH_ON_KEY_WITHOUT_X];
-        yield 'validRS512WhenJwkHasNoAlg' => ['validRS512WhenJwkHasNoAlg', self::CRASH_ON_KEY_WITHOUT_X];
-        yield 'validMlDsa44' => ['validMlDsa44', self::CRASH_ON_KEY_WITHOUT_X];
-        yield 'headerAlgRS256ForRS512Key' => ['headerAlgRS256ForRS512Key', self::CRASH_ON_KEY_WITHOUT_X];
-        yield 'validES256' => ['validES256', self::UNAUTHORIZED];
-        yield 'validEdDSAWhenJwkHasNoAlg' => ['validEdDSAWhenJwkHasNoAlg', self::ACCEPTED];
-        yield 'headerAlgDiffersFromJwkAlg' => ['headerAlgDiffersFromJwkAlg', self::UNAUTHORIZED];
-        yield 'validES384' => ['validES384', self::UNAUTHORIZED];
-        yield 'validES512' => ['validES512', self::UNAUTHORIZED];
-        yield 'validES384WhenJwkHasNoAlg' => ['validES384WhenJwkHasNoAlg', self::UNAUTHORIZED];
-        yield 'validES512WhenJwkHasNoAlg' => ['validES512WhenJwkHasNoAlg', self::UNAUTHORIZED];
-        yield 'validMlDsa65' => ['validMlDsa65', self::CRASH_ON_KEY_WITHOUT_X];
-        yield 'validMlDsa87' => ['validMlDsa87', self::CRASH_ON_KEY_WITHOUT_X];
-        yield 'validRS512With1024BitKey' => ['validRS512With1024BitKey', self::CRASH_ON_KEY_WITHOUT_X];
-        yield 'validRS512With3072BitKey' => ['validRS512With3072BitKey', self::CRASH_ON_KEY_WITHOUT_X];
-        yield 'validRS512With8192BitKey' => ['validRS512With8192BitKey', self::CRASH_ON_KEY_WITHOUT_X];
-        yield 'validRS512With8200BitKey' => ['validRS512With8200BitKey', self::CRASH_ON_KEY_WITHOUT_X];
-        yield 'validRS256With3072BitKey' => ['validRS256With3072BitKey', self::CRASH_ON_KEY_WITHOUT_X];
+        yield 'validRS512With2048BitKey [will change in phase 2]' => ['validRS512With2048BitKey', self::unsupported('RS512', 'RSA')];
+        yield 'validRS512With4096BitKey [will change in phase 2]' => ['validRS512With4096BitKey', self::unsupported('RS512', 'RSA')];
+        yield 'validRS256With2048BitKey [will change in phase 2]' => ['validRS256With2048BitKey', self::unsupported('RS256', 'RSA')];
+        yield 'validRS512WhenJwkHasNoAlg [will change in phase 2]' => ['validRS512WhenJwkHasNoAlg', self::unsupported('RS512', 'RSA')];
+        yield 'validMlDsa44 [will change in phase 4]' => ['validMlDsa44', self::unsupported('ML-DSA-44', 'AKP')];
+        yield 'headerAlgRS256ForRS512Key [will change in phase 2]' => ['headerAlgRS256ForRS512Key', self::unsupported('RS512', 'RSA')];
+        yield 'validES384 [will change in phase 1]' => ['validES384', self::unsupported('ES384', 'EC')];
+        yield 'validES512 [will change in phase 1]' => ['validES512', self::unsupported('ES512', 'EC')];
+        yield 'validES384WhenJwkHasNoAlg [will change in phase 1]' => ['validES384WhenJwkHasNoAlg', self::unsupported(null, 'EC')];
+        yield 'validES512WhenJwkHasNoAlg [will change in phase 1]' => ['validES512WhenJwkHasNoAlg', self::unsupported(null, 'EC')];
+        yield 'validMlDsa65 [will change in phase 4]' => ['validMlDsa65', self::unsupported('ML-DSA-65', 'AKP')];
+        yield 'validMlDsa87 [will change in phase 4]' => ['validMlDsa87', self::unsupported('ML-DSA-87', 'AKP')];
+        yield 'validRS512With3072BitKey [will change in phase 2]' => ['validRS512With3072BitKey', self::unsupported('RS512', 'RSA')];
+        yield 'validRS512With8192BitKey [will change in phase 2]' => ['validRS512With8192BitKey', self::unsupported('RS512', 'RSA')];
+        yield 'validRS256With3072BitKey [will change in phase 2]' => ['validRS256With3072BitKey', self::unsupported('RS256', 'RSA')];
     }
 }
