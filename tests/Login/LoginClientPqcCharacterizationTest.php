@@ -153,6 +153,24 @@ class LoginClientPqcCharacterizationTest extends TestCase
         $this->assertSame(self::ACCEPTED, $this->outcomeOfVerifyingWithKeys(self::fixtures()->tokens->validEdDSA->token, []));
     }
 
+    /**
+     * @testWith ["validRS512With1024BitKey", "RSA key size 1024 bits is outside 2048 to 8192"]
+     *           ["validRS512With8200BitKey", "RSA key size 8200 bits is outside 2048 to 8192"]
+     */
+    public function testRsaKeyOutsideTheSizeBoundsIsUnauthorizedWithTheSizeAsTheCause(string $tokenName, string $cause): void
+    {
+        $fixtureToken = self::fixtures()->tokens->$tokenName;
+        $client = new FixtureJwksLoginClient(self::fixtures()->issuer, self::fixtures()->jwks->{$fixtureToken->jwks}->keys);
+        try {
+            $client->verifyToken($fixtureToken->token);
+            $this->fail("$tokenName was accepted");
+        } catch (\Exception $e) {
+            $this->assertSame('Unauthorized', $e->getMessage());
+            $this->assertInstanceOf(\RangeException::class, $e->getPrevious());
+            $this->assertSame($cause, $e->getPrevious()->getMessage());
+        }
+    }
+
     public function testMatchingEdDsaKeyWithoutXIsUnauthorized(): void
     {
         $key = self::eddsaJwk();
@@ -215,8 +233,16 @@ class LoginClientPqcCharacterizationTest extends TestCase
         yield 'validEdDSAWhenJwkHasNoAlg' => ['validEdDSAWhenJwkHasNoAlg', self::ACCEPTED];
         yield 'headerAlgDiffersFromJwkAlg' => ['headerAlgDiffersFromJwkAlg', self::UNAUTHORIZED];
         yield 'validES256' => ['validES256', self::unsupported('ES256', 'EC')];
-        yield 'validRS512With1024BitKey' => ['validRS512With1024BitKey', self::unsupported('RS512', 'RSA')];
-        yield 'validRS512With8200BitKey' => ['validRS512With8200BitKey', self::unsupported('RS512', 'RSA')];
+        yield 'validRS512With1024BitKey' => ['validRS512With1024BitKey', self::UNAUTHORIZED];
+        yield 'validRS512With8200BitKey' => ['validRS512With8200BitKey', self::UNAUTHORIZED];
+        yield 'validRS512With2048BitKey' => ['validRS512With2048BitKey', self::ACCEPTED];
+        yield 'validRS512With4096BitKey' => ['validRS512With4096BitKey', self::ACCEPTED];
+        yield 'validRS256With2048BitKey' => ['validRS256With2048BitKey', self::ACCEPTED];
+        yield 'validRS512WhenJwkHasNoAlg' => ['validRS512WhenJwkHasNoAlg', self::ACCEPTED];
+        yield 'headerAlgRS256ForRS512Key' => ['headerAlgRS256ForRS512Key', self::UNAUTHORIZED];
+        yield 'validRS512With3072BitKey' => ['validRS512With3072BitKey', self::ACCEPTED];
+        yield 'validRS512With8192BitKey' => ['validRS512With8192BitKey', self::ACCEPTED];
+        yield 'validRS256With3072BitKey' => ['validRS256With3072BitKey', self::ACCEPTED];
         yield 'validES384' => ['validES384', self::ACCEPTED];
         yield 'validES512' => ['validES512', self::ACCEPTED];
         yield 'validES384WhenJwkHasNoAlg' => ['validES384WhenJwkHasNoAlg', self::ACCEPTED];
@@ -230,16 +256,8 @@ class LoginClientPqcCharacterizationTest extends TestCase
 
     public static function expectedOutcomesDifferingFromSpec(): iterable
     {
-        yield 'validRS512With2048BitKey [will change in phase 2]' => ['validRS512With2048BitKey', self::unsupported('RS512', 'RSA')];
-        yield 'validRS512With4096BitKey [will change in phase 2]' => ['validRS512With4096BitKey', self::unsupported('RS512', 'RSA')];
-        yield 'validRS256With2048BitKey [will change in phase 2]' => ['validRS256With2048BitKey', self::unsupported('RS256', 'RSA')];
-        yield 'validRS512WhenJwkHasNoAlg [will change in phase 2]' => ['validRS512WhenJwkHasNoAlg', self::unsupported('RS512', 'RSA')];
         yield 'validMlDsa44 [will change in phase 4]' => ['validMlDsa44', self::unsupported('ML-DSA-44', 'AKP')];
-        yield 'headerAlgRS256ForRS512Key [will change in phase 2]' => ['headerAlgRS256ForRS512Key', self::unsupported('RS512', 'RSA')];
         yield 'validMlDsa65 [will change in phase 4]' => ['validMlDsa65', self::unsupported('ML-DSA-65', 'AKP')];
         yield 'validMlDsa87 [will change in phase 4]' => ['validMlDsa87', self::unsupported('ML-DSA-87', 'AKP')];
-        yield 'validRS512With3072BitKey [will change in phase 2]' => ['validRS512With3072BitKey', self::unsupported('RS512', 'RSA')];
-        yield 'validRS512With8192BitKey [will change in phase 2]' => ['validRS512With8192BitKey', self::unsupported('RS512', 'RSA')];
-        yield 'validRS256With3072BitKey [will change in phase 2]' => ['validRS256With3072BitKey', self::unsupported('RS256', 'RSA')];
     }
 }

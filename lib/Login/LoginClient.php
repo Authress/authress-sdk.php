@@ -37,6 +37,9 @@ use Lcobucci\JWT\Validation\RequiredConstraintsViolated;
 class LoginClient
 {
     private static array $jwkCache = [];
+
+    private const MINIMUM_RSA_MODULUS_BITS = 2048;
+    private const MAXIMUM_RSA_MODULUS_BITS = 8192;
     /**
      * @var ClientInterface
      */
@@ -539,11 +542,53 @@ class LoginClient
         return "-----BEGIN PUBLIC KEY-----\n" . chunk_split(base64_encode($der), 64, "\n") . "-----END PUBLIC KEY-----\n";
     }
 
+    private static function derLength(int $length): string
+    {
+        if ($length < 0x80) {
+            return chr($length);
+        }
+        $bytes = ltrim(pack('N', $length), "\x00");
+        return chr(0x80 | strlen($bytes)) . $bytes;
+    }
+
+    private static function derInteger(string $unsignedBigEndian): string
+    {
+        $value = ltrim($unsignedBigEndian, "\x00");
+        if ($value === '' || (ord($value[0]) & 0x80)) {
+            $value = "\x00" . $value;
+        }
+        return "\x02" . self::derLength(strlen($value)) . $value;
+    }
+
+    /**
+     * @return array{0: string, 1: int} The SubjectPublicKeyInfo PEM and the modulus size in bits.
+     */
+    private static function rsaJwkToPem(string $n, string $e): array
+    {
+        $modulus = base64_decode(strtr($n, '-_', '+/'), true);
+        $exponent = base64_decode(strtr($e, '-_', '+/'), true);
+        if ($modulus === false || $exponent === false || ltrim($modulus, "\x00") === '') {
+            throw new Exception("Unauthorized");
+        }
+        $modulus = ltrim($modulus, "\x00");
+        $modulusBits = (strlen($modulus) - 1) * 8 + strlen(decbin(ord($modulus[0])));
+
+        $rsaPublicKey = self::derInteger($modulus) . self::derInteger($exponent);
+        $rsaPublicKey = "\x30" . self::derLength(strlen($rsaPublicKey)) . $rsaPublicKey;
+        $bitString = "\x03" . self::derLength(strlen($rsaPublicKey) + 1) . "\x00" . $rsaPublicKey;
+        $algorithmIdentifier = hex2bin('300d06092a864886f70d0101010500');
+        $spki = $algorithmIdentifier . $bitString;
+        $der = "\x30" . self::derLength(strlen($spki)) . $spki;
+        return ["-----BEGIN PUBLIC KEY-----\n" . chunk_split(base64_encode($der), 64, "\n") . "-----END PUBLIC KEY-----\n", $modulusBits];
+    }
+
     private static function signerFor(string $algorithm): Signer
     {
         return match ($algorithm) {
             'ES384' => Signer\Ecdsa\Sha384::create(),
             'ES512' => Signer\Ecdsa\Sha512::create(),
+            'RS256' => new Signer\Rsa\Sha256(),
+            'RS512' => new Signer\Rsa\Sha512(),
             default => new Signer\Eddsa(),
         };
     }
@@ -594,6 +639,16 @@ class LoginClient
                 throw new Exception("Unauthorized");
             }
             $jwk = [$algorithm, InMemory::plainText(self::ecJwkToPem($curve, $element->x, $element->y))];
+        } elseif (($algorithm === 'RS256' || $algorithm === 'RS512') && $keyType === 'RSA') {
+            if (!isset($element->n, $element->e) || !is_string($element->n) || !is_string($element->e)) {
+                throw new Exception("Unauthorized");
+            }
+            [$pem, $modulusBits] = self::rsaJwkToPem($element->n, $element->e);
+            if ($modulusBits < self::MINIMUM_RSA_MODULUS_BITS || $modulusBits > self::MAXIMUM_RSA_MODULUS_BITS) {
+                $range = self::MINIMUM_RSA_MODULUS_BITS . ' to ' . self::MAXIMUM_RSA_MODULUS_BITS;
+                throw new Exception("Unauthorized", 0, new \RangeException("RSA key size $modulusBits bits is outside $range"));
+            }
+            $jwk = [$algorithm, InMemory::plainText($pem)];
         } else {
             throw new UnsupportedAlgorithmException($algorithm, $keyType);
         }
