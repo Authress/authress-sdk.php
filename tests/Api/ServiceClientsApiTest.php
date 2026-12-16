@@ -106,6 +106,27 @@ class ServiceClientsApiTest extends TestCase
         $this->assertSame('sc_fixture.abcd.acc_fixture.key', $accessKey->getAccessKey());
     }
 
+    public function testGetClientExposesEachVerificationKeysAlgorithm(): void
+    {
+        $body = '{"clientId":"sc_fixture","createdTime":"2024-01-15T12:00:00.000Z","verificationKeys":['
+            . '{"keyId":"abcd","clientId":"sc_fixture","publicKey":"MCowBQYDK2VwAyEA","algorithm":"EdDSA",'
+            . '"generationDate":"2024-01-15T12:00:00.000Z"},{"keyId":"efgh","algorithm":"RS512"}]}';
+        $api = $this->apiWithResponses([new Response(200, self::LINKS_JSON, $body)]);
+
+        $client = $api->getClient('sc_fixture');
+
+        $request = $this->history[0]['request'];
+        $this->assertSame('GET', $request->getMethod());
+        $this->assertSame('https://fixture.authress.test/v1/clients/sc_fixture', (string)$request->getUri());
+        $keys = $client->getVerificationKeys();
+        $this->assertCount(2, $keys);
+        $this->assertSame('abcd', $keys[0]->getKeyId());
+        $this->assertSame('EdDSA', $keys[0]->getAlgorithm());
+        $this->assertSame('MCowBQYDK2VwAyEA', $keys[0]->getPublicKey());
+        $this->assertSame('efgh', $keys[1]->getKeyId());
+        $this->assertSame('RS512', $keys[1]->getAlgorithm());
+    }
+
     public function testRequestAccessKeyAcceptsResponseWithOnlyKeyId(): void
     {
         $api = $this->apiWithResponses([new Response(201, self::LINKS_JSON, '{"keyId":"abcd"}')]);
