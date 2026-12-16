@@ -46,6 +46,7 @@ class ClientAccessKey implements ModelInterface, ArrayAccess
         'key_id' => 'string',
         'client_id' => 'string',
         'generation_date' => '\DateTime',
+        'client_secret' => 'string',
         'access_key' => 'string',
         'public_key' => 'string',
         'algorithm' => 'string'
@@ -60,6 +61,7 @@ class ClientAccessKey implements ModelInterface, ArrayAccess
         'key_id' => null,
         'client_id' => null,
         'generation_date' => 'date-time',
+        'client_secret' => null,
         'access_key' => null,
         'public_key' => null,
         'algorithm' => null
@@ -74,6 +76,7 @@ class ClientAccessKey implements ModelInterface, ArrayAccess
         'key_id' => 'keyId',
         'client_id' => 'clientId',
         'generation_date' => 'generationDate',
+        'client_secret' => 'clientSecret',
         'access_key' => 'accessKey',
         'public_key' => 'publicKey',
         'algorithm' => 'algorithm'
@@ -87,6 +90,7 @@ class ClientAccessKey implements ModelInterface, ArrayAccess
         'key_id' => 'setKeyId',
         'client_id' => 'setClientId',
         'generation_date' => 'setGenerationDate',
+        'client_secret' => 'setClientSecret',
         'access_key' => 'setAccessKey',
         'public_key' => 'setPublicKey',
         'algorithm' => 'setAlgorithm'
@@ -100,6 +104,7 @@ class ClientAccessKey implements ModelInterface, ArrayAccess
         'key_id' => 'getKeyId',
         'client_id' => 'getClientId',
         'generation_date' => 'getGenerationDate',
+        'client_secret' => 'getClientSecret',
         'access_key' => 'getAccessKey',
         'public_key' => 'getPublicKey',
         'algorithm' => 'getAlgorithm'
@@ -122,6 +127,7 @@ class ClientAccessKey implements ModelInterface, ArrayAccess
         $this->container['key_id'] = $data['key_id'] ?? null;
         $this->container['client_id'] = $data['client_id'] ?? null;
         $this->container['generation_date'] = $data['generation_date'] ?? null;
+        $this->container['client_secret'] = $data['client_secret'] ?? null;
         $this->container['access_key'] = $data['access_key'] ?? null;
         $this->container['public_key'] = $data['public_key'] ?? null;
         $this->container['algorithm'] = $data['algorithm'] ?? null;
@@ -196,12 +202,7 @@ class ClientAccessKey implements ModelInterface, ArrayAccess
      */
     public function listInvalidProperties()
     {
-        $invalidProperties = [];
-
-        if ($this->container['client_id'] === null) {
-            $invalidProperties[] = "'client_id' can't be null";
-        }
-        return $invalidProperties;
+        return [];
     }
 
     /**
@@ -272,6 +273,30 @@ class ClientAccessKey implements ModelInterface, ArrayAccess
     public function setGenerationDate($generation_date)
     {
         $this->container['generation_date'] = $generation_date;
+
+        return $this;
+    }
+
+    /**
+     * Gets client_secret
+     *
+     * @return string|null
+     */
+    public function getClientSecret()
+    {
+        return $this->container['client_secret'];
+    }
+
+    /**
+     * Sets client_secret
+     *
+     * @param string|null $client_secret client_secret
+     *
+     * @return $this
+     */
+    public function setClientSecret($client_secret)
+    {
+        $this->container['client_secret'] = $client_secret;
 
         return $this;
     }
