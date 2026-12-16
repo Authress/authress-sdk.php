@@ -1461,9 +1461,18 @@ class ServiceClientsApi
         }
 
         // body params
+        // The API rejects any other property, including the readOnly ones the model can carry.
         $_tempBody = null;
         if (isset($client_access_key)) {
-            $_tempBody = ObjectSerializer::sanitizeForSerialization($client_access_key);
+            $requestableProperties = array_filter([
+                'publicKey' => $client_access_key->getPublicKey(),
+                'algorithm' => $client_access_key->getAlgorithm()
+            ], static function ($value) {
+                return $value !== null;
+            });
+            if (count($requestableProperties) > 0) {
+                $_tempBody = (object)$requestableProperties;
+            }
         }
 
         if ($multipart) {
