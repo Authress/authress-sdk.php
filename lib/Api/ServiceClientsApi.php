@@ -1338,15 +1338,16 @@ class ServiceClientsApi
      * Request a new access key.
      *
      * @param string $client_id The unique identifier of the client. (required)
+     * @param \AuthressSdk\Model\ClientAccessKey|null $client_access_key Optional: upload your own public key and its algorithm; when omitted Authress generates an EdDSA key
      *
      * @return ClientAccessKey
      *
      * @throws InvalidArgumentException
      * @throws \AuthressSdk\ApiException on non-2xx response
      */
-    public function requestAccessKey($client_id)
+    public function requestAccessKey($client_id, $client_access_key = null)
     {
-        [$response] = $this->requestAccessKeyWithHttpInfo($client_id);
+        [$response] = $this->requestAccessKeyWithHttpInfo($client_id, $client_access_key);
         return $response;
     }
 
@@ -1356,16 +1357,17 @@ class ServiceClientsApi
      * Request a new access key.
      *
      * @param string $client_id The unique identifier of the client. (required)
+     * @param \AuthressSdk\Model\ClientAccessKey|null $client_access_key Optional: upload your own public key and its algorithm; when omitted Authress generates an EdDSA key
      *
      * @return array of \AuthressSdk\Model\ClientAccessKey, HTTP status code, HTTP response headers (array of strings)
      *
      * @throws InvalidArgumentException
      * @throws \AuthressSdk\ApiException on non-2xx response
      */
-    public function requestAccessKeyWithHttpInfo($client_id)
+    public function requestAccessKeyWithHttpInfo($client_id, $client_access_key = null)
     {
         $returnType = '\AuthressSdk\Model\ClientAccessKey';
-        $request = $this->requestAccessKeyRequest($client_id);
+        $request = $this->requestAccessKeyRequest($client_id, $client_access_key);
 
         try {
             $options = $this->createHttpClientOption();
@@ -1427,12 +1429,13 @@ class ServiceClientsApi
      * Create request for operation 'requestAccessKey'
      *
      * @param string $client_id The unique identifier of the client. (required)
+     * @param \AuthressSdk\Model\ClientAccessKey|null $client_access_key Optional: upload your own public key and its algorithm; when omitted Authress generates an EdDSA key
      *
      * @return \GuzzleHttp\Psr7\Request
      *
      * @throws InvalidArgumentException
      */
-    protected function requestAccessKeyRequest($client_id)
+    protected function requestAccessKeyRequest($client_id, $client_access_key = null)
     {
         // verify the required parameter 'client_id' is set
         if ($client_id === null || (is_array($client_id) && count($client_id) === 0)) {
@@ -1459,6 +1462,9 @@ class ServiceClientsApi
 
         // body params
         $_tempBody = null;
+        if (isset($client_access_key)) {
+            $_tempBody = ObjectSerializer::sanitizeForSerialization($client_access_key);
+        }
 
         if ($multipart) {
             $headers = $this->headerSelector->selectHeadersForMultipart(
@@ -1529,14 +1535,15 @@ class ServiceClientsApi
      * Request a new access key.
      *
      * @param string $client_id The unique identifier of the client. (required)
+     * @param \AuthressSdk\Model\ClientAccessKey|null $client_access_key Optional: upload your own public key and its algorithm; when omitted Authress generates an EdDSA key
      *
      * @return PromiseInterface
      *
      * @throws InvalidArgumentException
      */
-    public function requestAccessKeyAsync($client_id)
+    public function requestAccessKeyAsync($client_id, $client_access_key = null)
     {
-        return $this->requestAccessKeyAsyncWithHttpInfo($client_id)
+        return $this->requestAccessKeyAsyncWithHttpInfo($client_id, $client_access_key)
             ->then(
                 static function ($response) {
                     return $response[0];
@@ -1550,15 +1557,16 @@ class ServiceClientsApi
      * Request a new access key.
      *
      * @param string $client_id The unique identifier of the client. (required)
+     * @param \AuthressSdk\Model\ClientAccessKey|null $client_access_key Optional: upload your own public key and its algorithm; when omitted Authress generates an EdDSA key
      *
      * @return PromiseInterface
      *
      * @throws InvalidArgumentException
      */
-    public function requestAccessKeyAsyncWithHttpInfo($client_id)
+    public function requestAccessKeyAsyncWithHttpInfo($client_id, $client_access_key = null)
     {
         $returnType = '\AuthressSdk\Model\ClientAccessKey';
-        $request = $this->requestAccessKeyRequest($client_id);
+        $request = $this->requestAccessKeyRequest($client_id, $client_access_key);
 
         return $this->client
             ->sendAsync($request, $this->createHttpClientOption())
