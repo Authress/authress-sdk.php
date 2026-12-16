@@ -46,7 +46,9 @@ class ClientAccessKey implements ModelInterface, ArrayAccess
         'key_id' => 'string',
         'client_id' => 'string',
         'generation_date' => '\DateTime',
-        'access_key' => 'string'
+        'access_key' => 'string',
+        'public_key' => 'string',
+        'algorithm' => 'string'
     ];
 
     /**
@@ -58,7 +60,9 @@ class ClientAccessKey implements ModelInterface, ArrayAccess
         'key_id' => null,
         'client_id' => null,
         'generation_date' => 'date-time',
-        'access_key' => null
+        'access_key' => null,
+        'public_key' => null,
+        'algorithm' => null
     ];
     /**
      * Array of attributes where the key is the local name,
@@ -70,7 +74,9 @@ class ClientAccessKey implements ModelInterface, ArrayAccess
         'key_id' => 'keyId',
         'client_id' => 'clientId',
         'generation_date' => 'generationDate',
-        'access_key' => 'accessKey'
+        'access_key' => 'accessKey',
+        'public_key' => 'publicKey',
+        'algorithm' => 'algorithm'
     ];
     /**
      * Array of attributes to setter functions (for deserialization of responses)
@@ -81,7 +87,9 @@ class ClientAccessKey implements ModelInterface, ArrayAccess
         'key_id' => 'setKeyId',
         'client_id' => 'setClientId',
         'generation_date' => 'setGenerationDate',
-        'access_key' => 'setAccessKey'
+        'access_key' => 'setAccessKey',
+        'public_key' => 'setPublicKey',
+        'algorithm' => 'setAlgorithm'
     ];
     /**
      * Array of attributes to getter functions (for serialization of requests)
@@ -92,7 +100,9 @@ class ClientAccessKey implements ModelInterface, ArrayAccess
         'key_id' => 'getKeyId',
         'client_id' => 'getClientId',
         'generation_date' => 'getGenerationDate',
-        'access_key' => 'getAccessKey'
+        'access_key' => 'getAccessKey',
+        'public_key' => 'getPublicKey',
+        'algorithm' => 'getAlgorithm'
     ];
     /**
      * Associative array for storing property values
@@ -113,6 +123,8 @@ class ClientAccessKey implements ModelInterface, ArrayAccess
         $this->container['client_id'] = $data['client_id'] ?? null;
         $this->container['generation_date'] = $data['generation_date'] ?? null;
         $this->container['access_key'] = $data['access_key'] ?? null;
+        $this->container['public_key'] = $data['public_key'] ?? null;
+        $this->container['algorithm'] = $data['algorithm'] ?? null;
     }
 
     /**
@@ -284,6 +296,54 @@ class ClientAccessKey implements ModelInterface, ArrayAccess
     public function setAccessKey($access_key)
     {
         $this->container['access_key'] = $access_key;
+
+        return $this;
+    }
+
+    /**
+     * Gets public_key
+     *
+     * @return string|null
+     */
+    public function getPublicKey()
+    {
+        return $this->container['public_key'];
+    }
+
+    /**
+     * Sets public_key
+     *
+     * @param string|null $public_key Specify a public key on access key creation to bring your own private key. When left blank, Authress will automatically generate a private and public key pair and then return the private key as part of the request. This property holds the DER-encoded SPKI public key as a base64 string.
+     *
+     * @return $this
+     */
+    public function setPublicKey($public_key)
+    {
+        $this->container['public_key'] = $public_key;
+
+        return $this;
+    }
+
+    /**
+     * Gets algorithm
+     *
+     * @return string|null
+     */
+    public function getAlgorithm()
+    {
+        return $this->container['algorithm'];
+    }
+
+    /**
+     * Sets algorithm
+     *
+     * @param string|null $algorithm The signing algorithm of the key. When specifying a `publicKey` this is optional, when it is not specified it is determined from the key: Ed25519 keys are EdDSA and RSA keys are RS512. Keys that Authress generates are always EdDSA.
+     *
+     * @return $this
+     */
+    public function setAlgorithm($algorithm)
+    {
+        $this->container['algorithm'] = $algorithm;
 
         return $this;
     }
