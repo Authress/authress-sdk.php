@@ -46,7 +46,8 @@ class Client implements ModelInterface, ArrayAccess
         'client_id' => 'string',
         'created_time' => '\DateTime',
         'name' => '',
-        'options' => '\AuthressSdk\Model\V1clientsOptions'
+        'options' => '\AuthressSdk\Model\V1clientsOptions',
+        'verification_keys' => '\AuthressSdk\Model\ClientAccessKey[]'
     ];
 
     /**
@@ -58,7 +59,8 @@ class Client implements ModelInterface, ArrayAccess
         'client_id' => null,
         'created_time' => 'date-time',
         'name' => null,
-        'options' => null
+        'options' => null,
+        'verification_keys' => null
     ];
     /**
      * Array of attributes where the key is the local name,
@@ -70,7 +72,8 @@ class Client implements ModelInterface, ArrayAccess
         'client_id' => 'clientId',
         'created_time' => 'createdTime',
         'name' => 'name',
-        'options' => 'options'
+        'options' => 'options',
+        'verification_keys' => 'verificationKeys'
     ];
     /**
      * Array of attributes to setter functions (for deserialization of responses)
@@ -81,7 +84,8 @@ class Client implements ModelInterface, ArrayAccess
         'client_id' => 'setClientId',
         'created_time' => 'setCreatedTime',
         'name' => 'setName',
-        'options' => 'setOptions'
+        'options' => 'setOptions',
+        'verification_keys' => 'setVerificationKeys'
     ];
     /**
      * Array of attributes to getter functions (for serialization of requests)
@@ -92,7 +96,8 @@ class Client implements ModelInterface, ArrayAccess
         'client_id' => 'getClientId',
         'created_time' => 'getCreatedTime',
         'name' => 'getName',
-        'options' => 'getOptions'
+        'options' => 'getOptions',
+        'verification_keys' => 'getVerificationKeys'
     ];
     /**
      * Associative array for storing property values
@@ -113,6 +118,7 @@ class Client implements ModelInterface, ArrayAccess
         $this->container['created_time'] = $data['created_time'] ?? null;
         $this->container['name'] = $data['name'] ?? null;
         $this->container['options'] = $data['options'] ?? null;
+        $this->container['verification_keys'] = $data['verification_keys'] ?? null;
     }
 
     /**
@@ -285,6 +291,30 @@ class Client implements ModelInterface, ArrayAccess
     public function setOptions($options)
     {
         $this->container['options'] = $options;
+
+        return $this;
+    }
+
+    /**
+     * Gets verification_keys
+     *
+     * @return \AuthressSdk\Model\ClientAccessKey[]
+     */
+    public function getVerificationKeys()
+    {
+        return $this->container['verification_keys'];
+    }
+
+    /**
+     * Sets verification_keys
+     *
+     * @param \AuthressSdk\Model\ClientAccessKey[] $verification_keys The public verification keys of the client.
+     *
+     * @return $this
+     */
+    public function setVerificationKeys($verification_keys)
+    {
+        $this->container['verification_keys'] = $verification_keys;
 
         return $this;
     }
