@@ -19,8 +19,10 @@ use GuzzleHttp\Cookie\CookieJar;
 use GuzzleHttp\Cookie\CookieJarInterface;
 use GuzzleHttp\Exception\RequestException;
 use Lcobucci\Clock\SystemClock;
-use Lcobucci\JWT\Configuration;
+use Lcobucci\JWT\Encoding\JoseEncoder;
 use Lcobucci\JWT\Signer;
+use Lcobucci\JWT\Token\Parser;
+use Lcobucci\JWT\Validation\Validator;
 use Lcobucci\JWT\Signer\Key\InMemory;
 use Lcobucci\JWT\Validation\Constraint;
 use Lcobucci\JWT\Validation\RequiredConstraintsViolated;
@@ -257,8 +259,7 @@ class LoginClient
 
     private function decodeToken(string $token)
     {
-        $config = Configuration::forUnsecuredSigner();
-        $token = $config->parser()->parse($token);
+        $token = (new Parser(new JoseEncoder()))->parse($token);
         return $token->claims();
     }
 
@@ -466,9 +467,8 @@ class LoginClient
             throw new Exception("Unauthorized");
         }
 
-        $config = Configuration::forUnsecuredSigner();
         try {
-            $token = $config->parser()->parse($token);
+            $token = (new Parser(new JoseEncoder()))->parse($token);
         } catch (\InvalidArgumentException $e) {
             throw new Exception("Unauthorized");
         }
@@ -479,15 +479,14 @@ class LoginClient
 
         [$algorithm, $jwk] = $this->getJwk($keyId);
 
-        $config->setValidationConstraints(
+        $constraints = [
             new Constraint\LooseValidAt(SystemClock::fromUTC()),
             new Constraint\IssuedBy($expectedIss),
             new Constraint\SignedWith(self::signerFor($algorithm), $jwk)
-        );
-        $constraints = $config->validationConstraints();
+        ];
 
         try {
-            $config->validator()->assert($token, ...$constraints);
+            (new Validator())->assert($token, ...$constraints);
             return (object)$token->claims()->all();
         } catch (RequiredConstraintsViolated $e) {
             throw new Exception("Unauthorized");
@@ -592,8 +591,8 @@ class LoginClient
     private static function signerFor(string $algorithm): Signer
     {
         return match ($algorithm) {
-            'ES384' => Signer\Ecdsa\Sha384::create(),
-            'ES512' => Signer\Ecdsa\Sha512::create(),
+            'ES384' => new Signer\Ecdsa\Sha384(),
+            'ES512' => new Signer\Ecdsa\Sha512(),
             'RS256' => new Signer\Rsa\Sha256(),
             'RS512' => new Signer\Rsa\Sha512(),
             'ML-DSA-44', 'ML-DSA-65', 'ML-DSA-87' => new MlDsaSigner($algorithm),
