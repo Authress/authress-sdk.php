@@ -11,7 +11,30 @@ on:
     - 'release/**'
 
 jobs:
+  # The PHP OpenSSL extension verifies ML-DSA only when PHP is built against OpenSSL 3.5, so both a host with it and one without it run every test.
+  ml-dsa:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        include:
+        - image: php:8.4-cli
+          openssl: '>= 3.5'
+        - image: php:8.4-cli-bookworm
+          openssl: '< 3.5'
+    container: ${{ matrix.image }}
+    steps:
+    - name: Install git and unzip for Composer
+      run: apt-get update && apt-get install -y git unzip
+    - uses: actions/checkout@v7
+    - name: Confirm the image's OpenSSL is ${{ matrix.openssl }}
+      run: php -r 'exit((OPENSSL_VERSION_NUMBER >= 0x30500000) === ("${{ matrix.openssl }}" === ">= 3.5") ? 0 : 1);'
+    - name: Install Composer dependencies
+      run: ./composer.phar install --no-progress --prefer-dist --optimize-autoloader
+    - name: Run Tests
+      run: vendor/bin/phpunit
+
   build:
+    needs: ml-dsa
     runs-on: ubuntu-latest
 
     steps:
@@ -19,7 +42,7 @@ jobs:
     - name: Set up environment
       uses: shivammathur/setup-php@v2
       with:
-        php-version: 8.1
+        php-version: 8.4
         extensions: mbstring, xml, ctype, iconv, intl
         coverage: xdebug
 
