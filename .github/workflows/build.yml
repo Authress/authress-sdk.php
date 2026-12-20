@@ -22,6 +22,9 @@ jobs:
         - image: php:8.4-cli-bookworm
           openssl: '< 3.5'
     container: ${{ matrix.image }}
+    env:
+      # setup-php registers the workflow token for Composer, a container job does not, and anonymous GitHub downloads are rate limited
+      COMPOSER_AUTH: '{"github-oauth":{"github.com":"${{ secrets.GITHUB_TOKEN }}"}}'
     steps:
     - name: Install git and unzip for Composer
       run: apt-get update && apt-get install -y git unzip
