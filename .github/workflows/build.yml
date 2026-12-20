@@ -30,7 +30,8 @@ jobs:
       run: apt-get update && apt-get install -y git unzip
     - uses: actions/checkout@v7
     - name: Confirm the image's OpenSSL is ${{ matrix.openssl }}
-      run: php -r 'exit((OPENSSL_VERSION_NUMBER >= 0x30500000) === ("${{ matrix.openssl }}" === ">= 3.5") ? 0 : 1);'
+      run: |
+        php -r 'exit((OPENSSL_VERSION_NUMBER >= 0x30500000) === ("${{ matrix.openssl }}" === ">= 3.5") ? 0 : 1);'
     - name: Install Composer dependencies
       run: ./composer.phar install --no-progress --prefer-dist --optimize-autoloader
     - name: Run Tests
