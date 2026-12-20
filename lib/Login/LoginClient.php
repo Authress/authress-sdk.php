@@ -40,6 +40,13 @@ class LoginClient
 
     private const MINIMUM_RSA_MODULUS_BITS = 2048;
     private const MAXIMUM_RSA_MODULUS_BITS = 8192;
+
+    /** The DER SubjectPublicKeyInfo header of each ML-DSA parameter set (FIPS 204 OIDs), which the raw `pub` of an AKP JWK follows. */
+    private const ML_DSA_SPKI_PREFIX = [
+        'ML-DSA-44' => '30820532300b06096086480165030403110382052100',
+        'ML-DSA-65' => '308207b2300b0609608648016503040312038207a100',
+        'ML-DSA-87' => '30820a32300b060960864801650304031303820a2100',
+    ];
     /**
      * @var ClientInterface
      */
@@ -589,6 +596,7 @@ class LoginClient
             'ES512' => Signer\Ecdsa\Sha512::create(),
             'RS256' => new Signer\Rsa\Sha256(),
             'RS512' => new Signer\Rsa\Sha512(),
+            'ML-DSA-44', 'ML-DSA-65', 'ML-DSA-87' => new MlDsaSigner($algorithm),
             default => new Signer\Eddsa(),
         };
     }
@@ -649,6 +657,16 @@ class LoginClient
                 throw new Exception("Unauthorized", 0, new \RangeException("RSA key size $modulusBits bits is outside $range"));
             }
             $jwk = [$algorithm, InMemory::plainText($pem)];
+        } elseif (isset(self::ML_DSA_SPKI_PREFIX[$algorithm ?? '']) && $keyType === 'AKP') {
+            if (PHP_VERSION_ID < 80400 || OPENSSL_VERSION_NUMBER < 0x30500000) {
+                throw new PQC_Algorithm_Not_Supported_Error($algorithm, $keyType);
+            }
+            $publicKey = isset($element->pub) && is_string($element->pub) ? base64_decode(strtr($element->pub, '-_', '+/'), true) : false;
+            if ($publicKey === false) {
+                throw new Exception("Unauthorized");
+            }
+            $der = hex2bin(self::ML_DSA_SPKI_PREFIX[$algorithm]) . $publicKey;
+            $jwk = [$algorithm, InMemory::plainText("-----BEGIN PUBLIC KEY-----\n" . chunk_split(base64_encode($der), 64, "\n") . "-----END PUBLIC KEY-----\n")];
         } else {
             throw new UnsupportedAlgorithmException($algorithm, $keyType);
         }

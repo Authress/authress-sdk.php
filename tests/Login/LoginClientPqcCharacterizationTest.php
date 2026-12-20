@@ -256,8 +256,10 @@ class LoginClientPqcCharacterizationTest extends TestCase
 
     public static function expectedOutcomesDifferingFromSpec(): iterable
     {
-        yield 'validMlDsa44 [will change in phase 4]' => ['validMlDsa44', self::unsupported('ML-DSA-44', 'AKP')];
-        yield 'validMlDsa65 [will change in phase 4]' => ['validMlDsa65', self::unsupported('ML-DSA-65', 'AKP')];
-        yield 'validMlDsa87 [will change in phase 4]' => ['validMlDsa87', self::unsupported('ML-DSA-87', 'AKP')];
+        $nativeMlDsa = PHP_VERSION_ID >= 80400 && OPENSSL_VERSION_NUMBER >= 0x30500000;
+        foreach (['validMlDsa44' => 'ML-DSA-44', 'validMlDsa65' => 'ML-DSA-65', 'validMlDsa87' => 'ML-DSA-87'] as $tokenName => $algorithm) {
+            $expected = $nativeMlDsa ? self::ACCEPTED : 'AuthressSdk\Login\PQC_Algorithm_Not_Supported_Error: Unauthorized alg=' . $algorithm . ' kty=AKP';
+            yield $tokenName . ($nativeMlDsa ? ' on PHP 8.4 with OpenSSL 3.5' : ' without PHP 8.4 and OpenSSL 3.5') => [$tokenName, $expected];
+        }
     }
 }
