@@ -49,6 +49,8 @@ class LoginClient
         'ML-DSA-65' => '308207b2300b0609608648016503040312038207a100',
         'ML-DSA-87' => '30820a32300b060960864801650304031303820a2100',
     ];
+
+    private const ML_DSA_PUBLIC_KEY_LENGTH = ['ML-DSA-44' => 1312, 'ML-DSA-65' => 1952, 'ML-DSA-87' => 2592];
     /**
      * @var ClientInterface
      */
@@ -657,15 +659,17 @@ class LoginClient
             }
             $jwk = [$algorithm, InMemory::plainText($pem)];
         } elseif (isset(self::ML_DSA_SPKI_PREFIX[$algorithm ?? '']) && $keyType === 'AKP') {
-            if (PHP_VERSION_ID < 80400 || OPENSSL_VERSION_NUMBER < 0x30500000) {
-                throw new PQC_Algorithm_Not_Supported_Error($algorithm, $keyType);
-            }
             $publicKey = isset($element->pub) && is_string($element->pub) ? base64_decode(strtr($element->pub, '-_', '+/'), true) : false;
-            if ($publicKey === false) {
+            if ($publicKey === false || strlen($publicKey) !== self::ML_DSA_PUBLIC_KEY_LENGTH[$algorithm]) {
                 throw new Exception("Unauthorized");
             }
             $der = hex2bin(self::ML_DSA_SPKI_PREFIX[$algorithm]) . $publicKey;
-            $jwk = [$algorithm, InMemory::plainText("-----BEGIN PUBLIC KEY-----\n" . chunk_split(base64_encode($der), 64, "\n") . "-----END PUBLIC KEY-----\n")];
+            $pem = "-----BEGIN PUBLIC KEY-----\n" . chunk_split(base64_encode($der), 64, "\n") . "-----END PUBLIC KEY-----\n";
+            // The key is well formed for its parameter set, so OpenSSL refusing it means this OpenSSL has no ML-DSA
+            if (openssl_pkey_get_public($pem) === false) {
+                throw new PQC_Algorithm_Not_Supported_Error($algorithm, $keyType);
+            }
+            $jwk = [$algorithm, InMemory::plainText($pem)];
         } else {
             throw new UnsupportedAlgorithmException($algorithm, $keyType);
         }

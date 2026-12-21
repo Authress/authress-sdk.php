@@ -190,11 +190,7 @@ class LoginClientPqcCharacterizationTest extends TestCase
 
     public function testFixtureTokensAreAllCovered(): void
     {
-        $covered = array_merge(
-            array_keys(iterator_to_array($this->expectedOutcomesMatchingSpec())),
-            array_keys(iterator_to_array($this->expectedOutcomesDifferingFromSpec()))
-        );
-        $covered = array_map(fn ($name) => explode(' ', $name)[0], $covered);
+        $covered = array_keys(iterator_to_array($this->expectedOutcomesMatchingSpec()));
 
         $this->assertEqualsCanonicalizing(array_keys((array) self::fixtures()->tokens), $covered);
     }
@@ -207,13 +203,6 @@ class LoginClientPqcCharacterizationTest extends TestCase
         $this->assertSame($expectedOutcome, $this->outcomeOfVerifying($tokenName));
     }
 
-    /**
-     * @dataProvider expectedOutcomesDifferingFromSpec
-     */
-    public function testWillChangeInPhase1TokenOutcome(string $tokenName, string $expectedOutcome): void
-    {
-        $this->assertSame($expectedOutcome, $this->outcomeOfVerifying($tokenName));
-    }
 
     private const ACCEPTED = 'accepted sub=user_fixture';
     private const UNAUTHORIZED = 'Exception: Unauthorized';
@@ -247,6 +236,9 @@ class LoginClientPqcCharacterizationTest extends TestCase
         yield 'validES512' => ['validES512', self::ACCEPTED];
         yield 'validES384WhenJwkHasNoAlg' => ['validES384WhenJwkHasNoAlg', self::ACCEPTED];
         yield 'validES512WhenJwkHasNoAlg' => ['validES512WhenJwkHasNoAlg', self::ACCEPTED];
+        yield 'validMlDsa44' => ['validMlDsa44', self::ACCEPTED];
+        yield 'validMlDsa65' => ['validMlDsa65', self::ACCEPTED];
+        yield 'validMlDsa87' => ['validMlDsa87', self::ACCEPTED];
     }
 
     private static function unsupported(?string $algorithm, string $keyType): string
@@ -254,12 +246,4 @@ class LoginClientPqcCharacterizationTest extends TestCase
         return 'AuthressSdk\Login\UnsupportedAlgorithmException: Unauthorized alg=' . ($algorithm ?? '(none)') . ' kty=' . $keyType;
     }
 
-    public static function expectedOutcomesDifferingFromSpec(): iterable
-    {
-        $nativeMlDsa = PHP_VERSION_ID >= 80400 && OPENSSL_VERSION_NUMBER >= 0x30500000;
-        foreach (['validMlDsa44' => 'ML-DSA-44', 'validMlDsa65' => 'ML-DSA-65', 'validMlDsa87' => 'ML-DSA-87'] as $tokenName => $algorithm) {
-            $expected = $nativeMlDsa ? self::ACCEPTED : 'AuthressSdk\Login\PQC_Algorithm_Not_Supported_Error: Unauthorized alg=' . $algorithm . ' kty=AKP';
-            yield $tokenName . ($nativeMlDsa ? ' on PHP 8.4 with OpenSSL 3.5' : ' without PHP 8.4 and OpenSSL 3.5') => [$tokenName, $expected];
-        }
-    }
 }

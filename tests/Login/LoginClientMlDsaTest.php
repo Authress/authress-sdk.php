@@ -40,11 +40,6 @@ class LoginClientMlDsaTest extends TestCase
         return self::$fixtures;
     }
 
-    private static function nativeMlDsaAvailable(): bool
-    {
-        return PHP_VERSION_ID >= 80400 && OPENSSL_VERSION_NUMBER >= 0x30500000;
-    }
-
     private function outcome(string $token, array $keys): string
     {
         try {
@@ -73,39 +68,16 @@ class LoginClientMlDsaTest extends TestCase
     /**
      * @dataProvider mlDsaFixtures
      */
-    public function testWithoutPhp84AndOpenSsl35TheTokenIsRejectedAsAnUnsupportedPqcAlgorithm(string $algorithm, string $tokenName, string $jwksName): void
+    public function testAValidTokenIsAccepted(string $algorithm, string $tokenName, string $jwksName): void
     {
-        if (self::nativeMlDsaAvailable()) {
-            $this->markTestSkipped('This runtime verifies ML-DSA natively');
-        }
-
-        $this->assertSame(
-            "AuthressSdk\Login\PQC_Algorithm_Not_Supported_Error: Unauthorized alg=$algorithm kty=AKP",
-            $this->outcome(self::fixtures()->tokens->$tokenName->token, self::fixtures()->jwks->$jwksName->keys)
-        );
-    }
-
-    /**
-     * @dataProvider mlDsaFixtures
-     */
-    public function testWithPhp84AndOpenSsl35AValidTokenIsAccepted(string $algorithm, string $tokenName, string $jwksName): void
-    {
-        if (!self::nativeMlDsaAvailable()) {
-            $this->markTestSkipped('ML-DSA needs PHP 8.4 and OpenSSL 3.5');
-        }
-
         $this->assertSame('accepted sub=user_fixture', $this->outcome(self::fixtures()->tokens->$tokenName->token, self::fixtures()->jwks->$jwksName->keys));
     }
 
     /**
      * @dataProvider mlDsaFixtures
      */
-    public function testWithPhp84AndOpenSsl35ATokenWithAChangedSignatureIsUnauthorized(string $algorithm, string $tokenName, string $jwksName): void
+    public function testATokenWithAChangedSignatureIsUnauthorized(string $algorithm, string $tokenName, string $jwksName): void
     {
-        if (!self::nativeMlDsaAvailable()) {
-            $this->markTestSkipped('ML-DSA needs PHP 8.4 and OpenSSL 3.5');
-        }
-
         $this->assertSame('Exception: Unauthorized', $this->outcome(self::tamperedSignature(self::fixtures()->tokens->$tokenName->token), self::fixtures()->jwks->$jwksName->keys));
     }
 
@@ -123,11 +95,19 @@ class LoginClientMlDsaTest extends TestCase
         $this->assertSame('AuthressSdk\Login\UnsupportedAlgorithmException: Unauthorized alg=(none) kty=AKP', $this->outcome(self::fixtures()->tokens->$tokenName->token, $keys));
     }
 
-    public function testWithPhp84AndOpenSsl35AnMlDsa65TokenIsUnauthorizedWhenTheKeyWithItsKidIsPublishedAsMlDsa44(): void
+    /**
+     * @dataProvider mlDsaFixtures
+     */
+    public function testAnAkpKeyWhosePublicKeyIsNotTheLengthOfItsParameterSetIsUnauthorized(string $algorithm, string $tokenName, string $jwksName): void
     {
-        if (!self::nativeMlDsaAvailable()) {
-            $this->markTestSkipped('ML-DSA needs PHP 8.4 and OpenSSL 3.5');
-        }
+        $key = clone self::fixtures()->jwks->$jwksName->keys[0];
+        $key->pub = substr($key->pub, 0, -4);
+
+        $this->assertSame('Exception: Unauthorized', $this->outcome(self::fixtures()->tokens->$tokenName->token, [$key]));
+    }
+
+    public function testAnMlDsa65TokenIsUnauthorizedWhenTheKeyWithItsKidIsPublishedAsMlDsa44(): void
+    {
         $key = clone self::fixtures()->jwks->jwksWithMlDsa65->keys[0];
         $key->alg = 'ML-DSA-44';
         $key->pub = self::fixtures()->jwks->jwksWithMlDsa44->keys[0]->pub;
