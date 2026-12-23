@@ -362,7 +362,7 @@ class ClientAccessKey implements ModelInterface, ArrayAccess
     /**
      * Sets algorithm
      *
-     * @param string|null $algorithm The signing algorithm of the key. When specifying a `publicKey` this is optional, when it is not specified it is determined from the key: Ed25519 keys are EdDSA and RSA keys are RS512. Keys that Authress generates are always EdDSA.
+     * @param string|null $algorithm The signing algorithm of the key. Use `ML-DSA-44`, the post-quantum algorithm, for every new access key. When specifying a `publicKey` the algorithm is optional and is determined from the key: ML-DSA-44 keys are ML-DSA-44, Ed25519 keys are EdDSA, and RSA keys are RS512. When no `publicKey` is specified, Authress generates a key for the requested algorithm, `ML-DSA-44` or `EdDSA`. An ML-DSA-44 access key carries its private key as `mldsa44-` followed by the base64url encoded 32-byte seed, and requires an Authress SDK version that supports ML-DSA-44.
      *
      * @return $this
      */
