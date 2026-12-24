@@ -94,7 +94,7 @@ class ClaimRequest implements ModelInterface, ArrayAccess
      * @param array $data Associated array of property values
      *                    initializing the model
      */
-    public function __construct(array $data = null)
+    public function __construct(?array $data = null)
     {
         $this->container['collection_resource'] = $data['collection_resource'] ?? null;
         $this->container['resource_id'] = $data['resource_id'] ?? null;

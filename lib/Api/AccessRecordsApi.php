@@ -62,7 +62,7 @@ class AccessRecordsApi
     /**
      * @param HeaderSelector $selector
      */
-    public function __construct(AuthressClient $config, HeaderSelector $selector = null)
+    public function __construct(AuthressClient $config, ?HeaderSelector $selector = null)
     {
         $this->client = new Client();
         $this->config = $config;

@@ -112,7 +112,7 @@ class Client implements ModelInterface, ArrayAccess
      * @param array $data Associated array of property values
      *                    initializing the model
      */
-    public function __construct(array $data = null)
+    public function __construct(?array $data = null)
     {
         $this->container['client_id'] = $data['client_id'] ?? null;
         $this->container['created_time'] = $data['created_time'] ?? null;
