@@ -40,6 +40,9 @@ class LoginClient
 {
     private static array $jwkCache = [];
 
+    private const FOUND_KEY_LIFETIME_SECONDS = 60 * 60;
+    private const KEY_NOT_FOUND_LIFETIME_SECONDS = 60;
+    private const MAXIMUM_ENTRIES_PER_KIND = 1000;
     private const MINIMUM_RSA_MODULUS_BITS = 2048;
     private const MAXIMUM_RSA_MODULUS_BITS = 8192;
 
@@ -607,30 +610,112 @@ class LoginClient
      */
     private function getJwk($kid)
     {
-        if (isset(self::$jwkCache[$kid])) {
-            return self::$jwkCache[$kid];
+        $cacheKey = $this->authressLoginHostUrl . '|' . $kid;
+        $entry = self::cachedEntry($cacheKey);
+        if ($entry !== null && $this->now() < $entry['fetchedAt'] + ($entry['jwk'] !== null ? self::FOUND_KEY_LIFETIME_SECONDS : self::KEY_NOT_FOUND_LIFETIME_SECONDS)) {
+            return self::keyOfEntry($entry);
         }
 
-        if (isset($_SESSION['authress_jwk'][$kid])) {
-            $cached = $_SESSION['authress_jwk'][$kid];
-            // Sessions written by older SDK versions hold only the EdDSA key.
-            return $cached instanceof InMemory ? ['EdDSA', $cached] : $cached;
+        try {
+            $element = $this->findJwkElement($kid);
+        } catch (\Throwable $error) {
+            // Authress cannot be reached, so the last answer is used, whether that was a key or empty.
+            if ($entry !== null) {
+                return self::keyOfEntry($entry);
+            }
+            throw $error;
         }
 
-        $keys = $this->fetchJwks();
+        $jwk = $element === null ? null : self::verificationKeyOf($element);
+        $this->storeEntry($cacheKey, $jwk);
+        return self::keyOfEntry(['jwk' => $jwk]);
+    }
+
+    /**
+     * Seconds since the epoch, replaceable so that the lifetime of a cached key can be tested.
+     */
+    protected function now(): int
+    {
+        return time();
+    }
+
+    /**
+     * @return object|null The JWK with the key id, null when Authress does not have it.
+     */
+    private function findJwkElement($kid): ?object
+    {
+        try {
+            $keys = $this->fetchJwks();
+        } catch (RequestException $error) {
+            // A deleted account has no JWKS, which is the same answer as a key that does not exist.
+            if ($error->hasResponse() && $error->getResponse()->getStatusCode() === 404) {
+                return null;
+            }
+            throw $error;
+        }
 
         // Authress adds new key types to the JWKS over time, so only the entry matching the kid is ever interpreted.
-        $element = null;
         foreach ($keys as $candidate) {
             if (is_object($candidate) && isset($candidate->kid) && is_string($candidate->kid) && $candidate->kid === $kid) {
-                $element = $candidate;
-                break;
+                return $candidate;
             }
         }
+        return null;
+    }
 
-        if ($element === null) {
+    private static function isEntry($entry): bool
+    {
+        return is_array($entry) && isset($entry['fetchedAt']) && array_key_exists('jwk', $entry);
+    }
+
+    /**
+     * Keys cached by older SDK versions have no fetch time, so they are never trusted.
+     */
+    private static function cachedEntry(string $cacheKey): ?array
+    {
+        foreach ([self::$jwkCache[$cacheKey] ?? null, $_SESSION['authress_jwk'][$cacheKey] ?? null] as $entry) {
+            if (self::isEntry($entry)) {
+                return $entry;
+            }
+        }
+        return null;
+    }
+
+    private static function keyOfEntry(array $entry): array
+    {
+        if ($entry['jwk'] === null) {
             throw new Exception("Unauthorized");
         }
+        return $entry['jwk'];
+    }
+
+    /**
+     * Keeps the answer in memory and in the session, so that the next request of the same user does not fetch it again.
+     * At most 1000 keys and 1000 empty answers are kept, the ones fetched longest ago are removed first.
+     */
+    private function storeEntry(string $cacheKey, ?array $jwk): void
+    {
+        $entry = ['jwk' => $jwk, 'fetchedAt' => $this->now()];
+        self::$jwkCache = self::withEntry(self::$jwkCache, $cacheKey, $entry);
+        $_SESSION['authress_jwk'] = self::withEntry($_SESSION['authress_jwk'] ?? [], $cacheKey, $entry);
+    }
+
+    private static function withEntry(array $entries, string $cacheKey, array $entry): array
+    {
+        // Older SDK versions stored the key itself under the key id, those are dropped as soon as the session is written.
+        $entries = array_filter($entries, [self::class, 'isEntry']);
+        unset($entries[$cacheKey]);
+        $entries[$cacheKey] = $entry;
+        $isFound = $entry['jwk'] !== null;
+        $sameKind = array_keys(array_filter($entries, static fn ($other) => ($other['jwk'] !== null) === $isFound));
+        foreach (array_slice($sameKind, 0, max(0, count($sameKind) - self::MAXIMUM_ENTRIES_PER_KIND)) as $oldest) {
+            unset($entries[$oldest]);
+        }
+        return $entries;
+    }
+
+    private static function verificationKeyOf(object $element): array
+    {
 
         $keyType = isset($element->kty) && is_string($element->kty) ? $element->kty : null;
         $curve = isset($element->crv) && is_string($element->crv) ? $element->crv : null;
@@ -674,8 +759,6 @@ class LoginClient
             throw new UnsupportedAlgorithmException($algorithm, $keyType);
         }
 
-        self::$jwkCache[$kid] = $jwk;
-        $_SESSION['authress_jwk'][$kid] = $jwk;
         return $jwk;
     }
 }

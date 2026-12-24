@@ -146,11 +146,11 @@ class LoginClientPqcCharacterizationTest extends TestCase
         $this->assertSame(self::UNAUTHORIZED, $this->outcomeOfVerifyingWithKeys($tampered, [self::jwkOf('jwksEcWithAlg', 'es384-1')]));
     }
 
-    public function testEdDsaKeyCachedInTheSessionByAnOlderSdkVersionStillVerifies(): void
+    public function testEdDsaKeyCachedInTheSessionByAnOlderSdkVersionIsNotTrustedBecauseItHasNoFetchTime(): void
     {
         $key = self::eddsaJwk();
         $_SESSION['authress_jwk']['ed-1'] = \Lcobucci\JWT\Signer\Key\InMemory::plainText(base64_decode(strtr($key->x, '-_', '+/')), true);
-        $this->assertSame(self::ACCEPTED, $this->outcomeOfVerifyingWithKeys(self::fixtures()->tokens->validEdDSA->token, []));
+        $this->assertSame(self::UNAUTHORIZED, $this->outcomeOfVerifyingWithKeys(self::fixtures()->tokens->validEdDSA->token, []));
     }
 
     /**
