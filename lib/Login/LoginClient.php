@@ -648,7 +648,7 @@ class LoginClient
             $keys = $this->fetchJwks();
         } catch (RequestException $error) {
             // A deleted account has no JWKS, which is the same answer as a key that does not exist.
-            if ($error->hasResponse() && $error->getResponse()->getStatusCode() === 404) {
+            if ($error->getResponse()?->getStatusCode() === 404) {
                 return null;
             }
             throw $error;

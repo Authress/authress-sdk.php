@@ -27,7 +27,6 @@ use GuzzleHttp\Psr7\MultipartStream;
 use GuzzleHttp\Psr7\Query;
 use GuzzleHttp\Psr7\Request;
 use GuzzleHttp\RequestOptions;
-use GuzzleHttp\Utils;
 use InvalidArgumentException;
 use RuntimeException;
 use stdClass;
@@ -221,7 +220,7 @@ class AccountsApi
             $httpBody = $_tempBody;
             // \stdClass has no __toString(), so we should encode it manually
             if ($httpBody instanceof stdClass && $headers['Content-Type'] === 'application/json') {
-                $httpBody = Utils::jsonEncode($httpBody);
+                $httpBody = json_encode($httpBody, JSON_THROW_ON_ERROR);
             }
         } elseif (count($formParams) > 0) {
             if ($multipart) {
@@ -235,7 +234,7 @@ class AccountsApi
                 // for HTTP post (form)
                 $httpBody = new MultipartStream($multipartContents);
             } elseif ($headers['Content-Type'] === 'application/json') {
-                $httpBody = Utils::jsonEncode($formParams);
+                $httpBody = json_encode($formParams, JSON_THROW_ON_ERROR);
             } else {
                 // for HTTP post (form)
                 $httpBody = Query::build($formParams);
@@ -484,7 +483,7 @@ class AccountsApi
             $httpBody = $_tempBody;
             // \stdClass has no __toString(), so we should encode it manually
             if ($httpBody instanceof stdClass && $headers['Content-Type'] === 'application/json') {
-                $httpBody = Utils::jsonEncode($httpBody);
+                $httpBody = json_encode($httpBody, JSON_THROW_ON_ERROR);
             }
         } elseif (count($formParams) > 0) {
             if ($multipart) {
@@ -498,7 +497,7 @@ class AccountsApi
                 // for HTTP post (form)
                 $httpBody = new MultipartStream($multipartContents);
             } elseif ($headers['Content-Type'] === 'application/json') {
-                $httpBody = Utils::jsonEncode($formParams);
+                $httpBody = json_encode($formParams, JSON_THROW_ON_ERROR);
             } else {
                 // for HTTP post (form)
                 $httpBody = Query::build($formParams);
@@ -723,7 +722,7 @@ class AccountsApi
             $httpBody = $_tempBody;
             // \stdClass has no __toString(), so we should encode it manually
             if ($httpBody instanceof stdClass && $headers['Content-Type'] === 'application/json') {
-                $httpBody = Utils::jsonEncode($httpBody);
+                $httpBody = json_encode($httpBody, JSON_THROW_ON_ERROR);
             }
         } elseif (count($formParams) > 0) {
             if ($multipart) {
@@ -737,7 +736,7 @@ class AccountsApi
                 // for HTTP post (form)
                 $httpBody = new MultipartStream($multipartContents);
             } elseif ($headers['Content-Type'] === 'application/json') {
-                $httpBody = Utils::jsonEncode($formParams);
+                $httpBody = json_encode($formParams, JSON_THROW_ON_ERROR);
             } else {
                 // for HTTP post (form)
                 $httpBody = Query::build($formParams);
@@ -955,7 +954,7 @@ class AccountsApi
             $httpBody = $_tempBody;
             // \stdClass has no __toString(), so we should encode it manually
             if ($httpBody instanceof stdClass && $headers['Content-Type'] === 'application/json') {
-                $httpBody = Utils::jsonEncode($httpBody);
+                $httpBody = json_encode($httpBody, JSON_THROW_ON_ERROR);
             }
         } elseif (count($formParams) > 0) {
             if ($multipart) {
@@ -969,7 +968,7 @@ class AccountsApi
                 // for HTTP post (form)
                 $httpBody = new MultipartStream($multipartContents);
             } elseif ($headers['Content-Type'] === 'application/json') {
-                $httpBody = Utils::jsonEncode($formParams);
+                $httpBody = json_encode($formParams, JSON_THROW_ON_ERROR);
             } else {
                 // for HTTP post (form)
                 $httpBody = Query::build($formParams);
