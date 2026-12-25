@@ -93,7 +93,7 @@ class AuthressClient
      */
     public function __construct(string $baseUrl, ?string $applicationId = null)
     {
-        $this->host = $baseUrl;
+        $this->host = rtrim($baseUrl, '/');
         $this->login = isset($applicationId) ? new LoginClient($baseUrl, $applicationId) : null;
     }
 
