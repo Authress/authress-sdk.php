@@ -466,7 +466,6 @@ class LoginClient
     public function verifyToken(?string $overrideToken = null)
     {
         $token = $overrideToken ?? $this->getToken();
-        $expectedIss = $this->authressLoginHostUrl;
 
         if (!is_string($token) || $token === '') {
             throw new Exception("Unauthorized");
@@ -482,11 +481,22 @@ class LoginClient
             throw new Exception("Unauthorized");
         }
 
-        [$algorithm, $jwk] = $this->getJwk($keyId);
+        $claims = $token->claims();
+        $issuer = $claims->get('iss');
+        if (!is_string($issuer)) {
+            throw new Exception("Unauthorized");
+        }
+        [$expectedIssuer, $jwksPath] = $this->resolveIssuerAndJwksPath(
+            $issuer,
+            $claims->get('sub'),
+            $claims->get('client_id')
+        );
+
+        [$algorithm, $jwk] = $this->getJwk($keyId, $jwksPath);
 
         $constraints = [
             new Constraint\LooseValidAt(SystemClock::fromUTC()),
-            new Constraint\IssuedBy($expectedIss),
+            new Constraint\IssuedBy($expectedIssuer),
             new Constraint\SignedWith(self::signerFor($algorithm), $jwk)
         ];
 
@@ -500,11 +510,40 @@ class LoginClient
         }
     }
 
-    protected function fetchJwks(): array
+    /**
+     * The issuer must either be exactly the configured Authress host, or a service client issuer for that host.
+     * Service client tokens must have the sub and the client_id exactly match the clientId in the issuer, and the keys
+     * are only ever fetched from that client's jwks. The clientId is everything after /v1/clients/ up until the next
+     * path separator, and the jwks path is built from it, so any trailing parts of the issuer are never used and a
+     * token can never steer the key lookup to a host it chose.
+     *
+     * @return array{0: string, 1: string} The exact issuer to bind the signature to, and the jwks path to fetch.
+     */
+    private function resolveIssuerAndJwksPath(string $issuer, $sub, $clientIdClaim): array
+    {
+        $origin = $this->authressLoginHostUrl;
+        if ($issuer === $origin || $issuer === "{$origin}/") {
+            return [$issuer, '/.well-known/openid-configuration/jwks'];
+        }
+
+        $serviceClientIssuerPrefix = "{$origin}/v1/clients/";
+        if (!str_starts_with($issuer, $serviceClientIssuerPrefix)) {
+            throw new Exception("Unauthorized");
+        }
+        $clientId = explode('/', substr($issuer, strlen($serviceClientIssuerPrefix)))[0];
+        if ($clientId === '' || $clientId === '.' || $clientId === '..'
+            || !is_string($clientIdClaim) || $clientId !== $clientIdClaim
+            || !is_string($sub) || $clientId !== $sub) {
+            throw new Exception("Unauthorized");
+        }
+        return [$issuer, "/v1/clients/" . rawurlencode($clientId) . "/.well-known/openid-configuration/jwks"];
+    }
+
+    protected function fetchJwks(string $jwksPath = '/.well-known/openid-configuration/jwks'): array
     {
         $client = new Client(['base_uri' => $this->authressLoginHostUrl, 'decode_content' => false]);
 
-        $response = $client->request('GET', '/.well-known/openid-configuration/jwks');
+        $response = $client->request('GET', $jwksPath);
         $jwks = json_decode($response->getBody()->getContents());
         return is_object($jwks) && isset($jwks->keys) && is_array($jwks->keys) ? $jwks->keys : [];
     }
@@ -608,16 +647,16 @@ class LoginClient
     /**
      * @return array{0: string, 1: InMemory} The resolved algorithm and the key to verify with.
      */
-    private function getJwk($kid)
+    private function getJwk($kid, string $jwksPath = '/.well-known/openid-configuration/jwks')
     {
-        $cacheKey = $this->authressLoginHostUrl . '|' . $kid;
+        $cacheKey = $this->authressLoginHostUrl . $jwksPath . '|' . $kid;
         $entry = self::cachedEntry($cacheKey);
         if ($entry !== null && $this->now() < $entry['fetchedAt'] + ($entry['jwk'] !== null ? self::FOUND_KEY_LIFETIME_SECONDS : self::KEY_NOT_FOUND_LIFETIME_SECONDS)) {
             return self::keyOfEntry($entry);
         }
 
         try {
-            $element = $this->findJwkElement($kid);
+            $element = $this->findJwkElement($kid, $jwksPath);
         } catch (\Throwable $error) {
             // Authress cannot be reached, so the last answer is used, whether that was a key or empty.
             if ($entry !== null) {
@@ -642,10 +681,10 @@ class LoginClient
     /**
      * @return object|null The JWK with the key id, null when Authress does not have it.
      */
-    private function findJwkElement($kid): ?object
+    private function findJwkElement($kid, string $jwksPath = '/.well-known/openid-configuration/jwks'): ?object
     {
         try {
-            $keys = $this->fetchJwks();
+            $keys = $this->fetchJwks($jwksPath);
         } catch (RequestException $error) {
             // A deleted account has no JWKS, which is the same answer as a key that does not exist.
             if ($error->getResponse()?->getStatusCode() === 404) {

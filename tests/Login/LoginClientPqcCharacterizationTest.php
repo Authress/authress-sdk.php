@@ -13,7 +13,7 @@ class FixtureJwksLoginClient extends LoginClient
         parent::__construct($host, 'app_fixture');
     }
 
-    protected function fetchJwks(): array
+    protected function fetchJwks(string $jwksPath = '/.well-known/openid-configuration/jwks'): array
     {
         return $this->keys;
     }

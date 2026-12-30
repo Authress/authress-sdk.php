@@ -20,7 +20,7 @@ class LifetimeJwksLoginClient extends LoginClient
         parent::__construct($host, 'app_fixture');
     }
 
-    protected function fetchJwks(): array
+    protected function fetchJwks(string $jwksPath = '/.well-known/openid-configuration/jwks'): array
     {
         $this->fetches++;
         if ($this->failure !== null) {
@@ -176,7 +176,7 @@ class LoginClientVerificationKeyLifetimeTest extends TestCase
 
         $this->assertSame('Exception: Unauthorized', $this->outcome($other));
         $this->assertSame(self::ACCEPTED, $this->outcome($client));
-        $this->assertSame(1, $other->fetches);
+        $this->assertSame(0, $other->fetches);
         $this->assertSame(1, $client->fetches);
     }
 

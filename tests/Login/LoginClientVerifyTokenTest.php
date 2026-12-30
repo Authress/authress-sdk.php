@@ -19,7 +19,7 @@ class JwksStubLoginClient extends LoginClient
         parent::__construct($host, 'app_test');
     }
 
-    protected function fetchJwks(): array
+    protected function fetchJwks(string $jwksPath = '/.well-known/openid-configuration/jwks'): array
     {
         $this->jwksFetchCount++;
         return $this->jwks;
